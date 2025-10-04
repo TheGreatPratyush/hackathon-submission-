@@ -1,0 +1,97 @@
+/* --- Global Styles & Reset --- */
+body {
+    font-family: 'Arial', sans-serif;
+    margin: 0;
+    padding: 0;
+    background-color: #f4f7f9; /* Light background for the whole page */
+    color: #333;
+    line-height: 1.6;
+}
+
+/* --- Header & Hero Section --- */
+.hero-section {
+    background: linear-gradient(135deg, #007bff, #0056b3); /* Blue gradient background */
+    color: white;
+    padding: 80px 20px;
+    text-align: center;
+}
+
+.hero-content h1 {
+    font-size: 2.5em;
+    margin-bottom: 10px;
+}
+
+.hero-content .tagline {
+    font-size: 1.2em;
+    opacity: 0.9;
+    margin-bottom: 30px;
+}
+
+/* --- Join Class Button Style --- */
+.join-button {
+    display: inline-block; /* Allows padding and width settings */
+    background-color: #28a745; /* Green button color */
+    color: white;
+    font-size: 1.2em;
+    padding: 15px 30px;
+    margin-top: 20px;
+    margin-bottom: 15px;
+    border-radius: 8px; /* Rounded corners */
+    text-decoration: none; /* Removes the underline from the link */
+    transition: background-color 0.3s ease, transform 0.1s ease;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+.join-button:hover {
+    background-color: #218838; /* Darker green on hover */
+    transform: translateY(-2px); /* Slight lift effect */
+}
+
+.hero-content .small-text {
+    font-size: 0.9em;
+    opacity: 0.8;
+}
+
+/* --- Info/Feature Section --- */
+.info-section {
+    display: flex;
+    justify-content: center;
+    gap: 30px;
+    padding: 50px 20px;
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+.feature-card {
+    background-color: white;
+    border-radius: 10px;
+    padding: 25px;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+    flex: 1; /* Makes the cards take up equal space */
+}
+
+.feature-card h2 {
+    color: #007bff;
+    border-bottom: 2px solid #eee;
+    padding-bottom: 10px;
+    margin-top: 0;
+}
+
+/* --- Footer --- */
+footer {
+    background-color: #333;
+    color: #bbb;
+    text-align: center;
+    padding: 20px 0;
+    font-size: 0.9em;
+}
+
+/* --- Responsive Design (for smaller screens) --- */
+@media (max-width: 768px) {
+    .info-section {
+        flex-direction: column; /* Stacks the cards vertically on small screens */
+    }
+    .hero-content h1 {
+        font-size: 2em;
+    }
+}

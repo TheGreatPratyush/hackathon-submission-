@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebRTC Study Meet Clone 💻</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        /* Base Setup */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            background-color: #121212;
+            color: #e0e0e0;
+            overflow: hidden;
+            display: flex;
+            height: 100vh;
+        }
+
+        /* 1. Main Layout: 75% Video + 25% Sidebar */
+        #main-area {
+            width: 75%;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            background-color: #1a1a1a;
+        }
+
+        #sidebar-area {
+            width: 25%;
+            flex-shrink: 0;
+            background-color: #212121;
+            position: relative;
+            border-left: 1px solid #333;
+        }
+
+        /* Video Elements */
+        #main-video-placeholder {
+            font-size: 2em;
+            color: #ccc;
+            text-align: center;
+        }
+        
+        #local-video-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background-color: #1a1a1a;
+            border-radius: 0;
+            border: none;
+            box-shadow: none;
+            overflow: hidden;
+            display: none;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        #localVideo {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+        }
+
+        /* Call Controls */
+        #call-controls {
+            position: absolute;
+            bottom: 20px;
+            padding: 10px 20px;
+            background: rgba(33, 33, 33, 0.9);
+            border-radius: 12px;
+            display: flex;
+            gap: 15px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+            z-index: 10;
+        }
+
+        /* Control Buttons (Mic/Video Toggles) */
+        .control-toggle-btn {
+            background-color: #444;
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 48px;
+            height: 48px;
+            font-size: 1.2em;
+            cursor: pointer;
+            transition: background-color 0.3s, transform 0.1s;
+        }
+        .control-toggle-btn.active {
+            background-color: #d32f2f;
+        }
+        .control-toggle-btn.inactive {
+            background-color: #00796b;
+        }
+        .control-toggle-btn:hover:not(:disabled) {
+            transform: scale(1.05);
+        }
+
+        #startCallBtn, #endCallBtn {
+            padding: 12px 25px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1.1em;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+        #startCallBtn {
+            background-color: #4caf50;
+            color: white;
+        }
+        #endCallBtn {
+            background-color: #ff5252;
+            color: white;
+            display: none;
+        }
+
+        /* Utility Buttons (Chat/Participants) */
+        #utility-bar {
+            position: absolute;
+            bottom: 30px;
+            right: 30px;
+            display: flex;
+            gap: 15px;
+            z-index: 10;
+        }
+        
+        .utility-btn {
+            padding: 10px 18px;
+            background-color: #00bcd4;
+            color: white;
+            border: none;
+            border-radius: 20px;
+            cursor: pointer;
+            font-weight: bold;
+            box-shadow: 0 4px 8px rgba(0, 188, 212, 0.3);
+            transition: all 0.3s ease;
+        }
+        .utility-btn:hover {
+            background-color: #0097a7;
+            transform: translateY(-1px);
+        }
+
+        /* Sidebar Content Styling (Chat and Participants) */
+        #chatBox, #participants-list {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #212121;
+            border-left: 1px solid #444;
+            flex-direction: column;
+            overflow: hidden;
+            display: none;
+        }
+        
+        /* Chat Styling */
+        #chatHeader {
+            padding: 15px;
+            background-color: #313131;
+            font-weight: bold;
+            font-size: 1.1em;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #424242;
+        }
+        .close-btn { color: #aaa; cursor: pointer; font-size: 1.2em; }
+        #messages { flex-grow: 1; padding: 15px; overflow-y: auto; background-color: #1e1e1e; }
+        .message { margin-bottom: 12px; padding: 8px 12px; border-radius: 15px; max-width: 85%; line-height: 1.4; clear: both; }
+        .message .user { font-weight: bold; margin-right: 5px; display: block; font-size: 0.9em; }
+        .message.received { background-color: #3a3a3a; float: left; }
+        .message.received .user { color: #00bcd4; }
+        .message.sent { background-color: #00796b; color: white; float: right; }
+        .message.sent .user { color: #c8e6c9; }
+
+        /* Style for the Gemini Reframed Message (Saved to History) */
+        .message.filtered {
+            background-color: #3f51b5; /* Indigo/Blue for AI-filtered message */
+            color: white;
+            float: left;
+            clear: both;
+            margin-top: -10px; /* Bring it closer to the original message */
+            border-radius: 0 15px 15px 15px;
+            font-size: 0.9em;
+            border-left: 3px solid #ff9800;
+            max-width: 95%; 
+        }
+        .message.filtered .user {
+            color: #ffeb3b; /* Yellow accent */
+            font-weight: normal;
+        }
+
+
+        #inputArea { display: flex; border-top: 1px solid #424242; padding: 10px; background-color: #313131; }
+        #chatInput { flex-grow: 1; padding: 10px; border: 1px solid #444; border-radius: 20px; margin-right: 10px; background-color: #1e1e1e; color: #eee; outline: none; }
+        #inputArea button { background-color: #00bcd4; color: white; border: none; padding: 8px 15px; border-radius: 20px; cursor: pointer; font-weight: bold; }
+    </style>
+</head>
+<body onload="initializeChat()">
+
+    <div id="main-area">
+        <div id="main-video-placeholder">
+            <h2>WebRTC Study Session 📚</h2>
+            <p>Click "Start Call" to join the virtual room.</p>
+        </div>
+        
+        <div id="local-video-container" style="display: none;">
+            <video id="localVideo" autoplay muted></video>
+        </div>
+
+        <div id="call-controls">
+            <button id="audioToggleBtn" class="control-toggle-btn active" disabled onclick="toggleMedia('audio')">
+                <i class="fas fa-microphone-slash"></i>
+            </button>
+            <button id="videoToggleBtn" class="control-toggle-btn active" disabled onclick="toggleMedia('video')">
+                <i class="fas fa-video-slash"></i>
+            </button>
+            <button id="startCallBtn">Start Call 📞</button>
+            <button id="endCallBtn" style="display: none;" onclick="endCallAndSaveHistory()">End Call <i class="fas fa-phone-slash"></i></button> 
+        </div>
+
+        <div id="utility-bar">
+            <button id="toggleParticipantsBtn" class="utility-btn" onclick="toggleSidebar('participants')">
+                Students (<span id="participant-count">3</span>) <i class="fas fa-users"></i>
+            </button>
+            <button id="toggleChatBtn" class="utility-btn" onclick="toggleSidebar('chat')">
+                Chat 💬
+            </button>
+        </div>
+    </div>
+    
+    <div id="sidebar-area">
+        <div id="chatBox">
+            <div id="chatHeader">
+                Class Chat
+                <span class="close-btn" onclick="toggleSidebar('chat')">X</span>
+            </div>
+            <div id="messages">
+                </div>
+            <div id="inputArea">
+                <input type="text" id="chatInput" placeholder="Type a question...">
+                <button onclick="sendMessage()">Ask</button>
+            </div>
+        </div>
+        
+        <div id="participants-list" style="display: flex;">
+            <div id="chatHeader">
+                Students in Session
+                <span class="close-btn" onclick="toggleSidebar('participants')">X</span>
+            </div>
+            <div id="participants-list-content">
+                <div class="participant" id="you-participant">
+                    You 
+                    <div>
+                        <i class="fas fa-video-slash status-icon video-off" id="you-video-icon"></i>
+                        <i class="fas fa-microphone-slash status-icon mic-off" id="you-mic-icon"></i>
+                    </div>
+                </div>
+                <div class="participant">
+                    Guest Tutor 
+                    <div>
+                        <i class="fas fa-video status-icon video"></i>
+                        <i class="fas fa-microphone status-icon mic"></i>
+                    </div>
+                </div>
+                <div class="participant">
+                    Student A 
+                    <div>
+                        <i class="fas fa-video-slash status-icon video-off"></i>
+                        <i class="fas fa-microphone status-icon mic"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        document.getElementById('startCallBtn').addEventListener('click', startCall);
+        let localStream = null;
+        const CHAT_STORAGE_KEY = 'videoCallChatHistory';
+
+        // *** Configuration for Backend Connection ***
+        // This MUST match the port and path defined in server.js
+        const BACKEND_URL = 'http://localhost:3000/api/filter-query';
+        // **********************************************
+
+
+        function initializeChat() {
+            const messagesContainer = document.getElementById('messages');
+            messagesContainer.innerHTML = '';
+            
+            appendMessage('System', 'Call started. Ask a question to begin logging the session.', 'received', false);
+
+            document.getElementById('participant-count').textContent = 3;
+        }
+
+        // ------------------------------------------------------------------
+        // CHAT HISTORY LOGIC
+        // ------------------------------------------------------------------
+
+        /** * Saves the current chat log to localStorage, EXCLUDING the original 
+         * student messages ('sent'). 
+         */
+        function saveChatLog() {
+            const messagesContainer = document.getElementById('messages');
+            const messagesToSave = Array.from(messagesContainer.children)
+                .filter(msgElement => !msgElement.classList.contains('sent')) // <<< KEY FILTER: Only saves 'filtered' or 'received'
+                .map(msgElement => {
+                    let userContent = msgElement.querySelector('.user').textContent.replace(/:$/, '');
+                    let messageClass = '';
+                    
+                    if (msgElement.classList.contains('filtered')) {
+                        messageClass = 'filtered';
+                    } else {
+                        messageClass = 'received';
+                    }
+
+                    let text = msgElement.textContent.replace(msgElement.querySelector('.user').textContent, '').trim();
+                    
+                    return {
+                        class: messageClass,
+                        user: userContent,
+                        text: text
+                    };
+                });
+            // Overwrites the history with the current session's CLEANED chat log
+            localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(messagesToSave)); 
+        }
+
+        function endCallAndSaveHistory() {
+            // 1. Save the final current chat log to localStorage
+            saveChatLog();
+
+            // 2. Clear the live chat box display
+            document.getElementById('messages').innerHTML = '';
+            
+            // 3. Execute the original endCall UI reset
+            endCall(); 
+
+            alert("Call ended. Chat history has been saved to your browser's local storage. The log contains only the filtered questions and tutor responses.");
+        }
+
+        // ------------------------------------------------------------------
+        // *** REAL GEMINI INTEGRATION VIA SERVER ***
+        // This function sends the query to the Node.js server (server.js)
+        // ------------------------------------------------------------------
+        async function refineQuestionWithGemini(text) {
+            try {
+                // Network call to the backend server running on port 3000
+                const response = await fetch(BACKEND_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ studentQuery: text }),
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    console.error("Backend error response:", errorData);
+                    // Return a clean error message if the server failed
+                    return "Refined Query: Server failed to process the request (Check terminal for error).";
+                }
+
+                const data = await response.json();
+                // Return the filtered/rephrased text sent back from server.js
+                return data.filteredText || "Refined Query: Could not retrieve a clean query from AI."; 
+
+            } catch (error) {
+                console.error("Network or server connection error:", error);
+                // Return a connection failure message
+                return "Refined Query: Cannot connect to the filtering service. Is the server running?";
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // CHAT LOGIC (ASYNCHRONOUS)
+        // ------------------------------------------------------------------
+
+        function appendMessage(user, text, type, shouldSave = true) {
+            const messagesContainer = document.getElementById('messages');
+
+            const newMessage = document.createElement('div');
+            newMessage.classList.add('message', type);
+            newMessage.innerHTML = `
+                <span class="user">${user}:</span> ${text}
+            `;
+
+            messagesContainer.appendChild(newMessage);
+
+            // Only save if the message is the result of filtering or a response
+            if (shouldSave && (type === 'filtered' || type === 'received')) {
+                saveChatLog(); 
+            }
+
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+            return newMessage;
+        }
+
+        async function sendMessage() { 
+            const input = document.getElementById('chatInput');
+            const originalText = input.value.trim();
+
+            if (originalText === '') return;
+
+            // 1. Append the user's original message (visible to student, but NOT SAVED)
+            appendMessage('Student', originalText, 'sent', false); 
+            
+            input.value = '';
+
+            // 2. Display a temporary loading message
+            const loadingMessage = appendMessage('Gemini', 'Filtering and Reframing...', 'filtered', false);
+
+            // 3. Await the response from the server/Gemini
+            const filteredText = await refineQuestionWithGemini(originalText);
+
+            // 4. Remove the temporary loading message
+            loadingMessage.remove(); 
+
+            // 5. Append the filtered/rephrased message (THIS IS SAVED to history)
+            appendMessage('Gemini', filteredText, 'filtered', true);
+
+            // 6. Simulate the Tutor's response to the *filtered* question (THIS IS SAVED to history)
+            setTimeout(() => {
+                const isRefusal = filteredText.includes("Please ensure");
+
+                const response = isRefusal ? 
+                    "Tutor: I see the filter caught that. Please submit a valid question." : 
+                    "Tutor: Great, let's cover that refined query now.";
+
+                appendMessage('Tutor', response, 'received', true);
+            }, 1000);
+        }
+
+        // Allow sending message with the Enter key
+        document.getElementById('chatInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+
+        // ------------------------------------------------------------------
+        // MEDIA CONTROL & UI LOGIC (Unchanged)
+        // ------------------------------------------------------------------
+
+        async function startCall() {
+            const startBtn = document.getElementById('startCallBtn');
+            const endBtn = document.getElementById('endCallBtn');
+            const localVideo = document.getElementById('localVideo');
+            const localVideoContainer = document.getElementById('local-video-container');
+            const placeholder = document.getElementById('main-video-placeholder');
+            const videoToggle = document.getElementById('videoToggleBtn');
+            const audioToggle = document.getElementById('audioToggleBtn');
+
+            startBtn.disabled = true;
+            startBtn.textContent = 'Connecting...';
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                localStream = stream;
+
+                localVideo.srcObject = stream;
+                localVideo.play();
+                
+                placeholder.style.display = 'none';
+                localVideoContainer.style.display = 'flex';
+
+                startBtn.style.display = 'none';
+                endBtn.style.display = 'block';
+                
+                videoToggle.disabled = false;
+                audioToggle.disabled = false;
+                
+                toggleMedia('audio');
+                toggleMedia('video');
+                
+            } catch (err) {
+                console.error("Error accessing media devices:", err);
+                placeholder.style.display = 'block';
+                placeholder.innerHTML = '<h2></h2><p></p>';
+                startBtn.textContent = 'Retry Call';
+                startBtn.style.backgroundColor = '#d32f2f';
+                startBtn.style.display = 'block';
+                startBtn.disabled = false;
+            }
+        }
+
+        function endCall() {
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+                localStream = null;
+            }
+
+            document.getElementById('localVideo').srcObject = null;
+            document.getElementById('local-video-container').style.display = 'none';
+            
+            const placeholder = document.getElementById('main-video-placeholder');
+            placeholder.innerHTML = '<h2>WebRTC Study Session 📚</h2><p>Click "Start Call" to join the virtual room.</p>';
+            placeholder.style.display = 'block'; 
+
+            document.getElementById('startCallBtn').style.display = 'block';
+            document.getElementById('endCallBtn').style.display = 'none';
+            document.getElementById('startCallBtn').textContent = 'Start Call 📞';
+            document.getElementById('startCallBtn').style.backgroundColor = '#4caf50';
+            
+            document.getElementById('videoToggleBtn').disabled = true;
+            document.getElementById('audioToggleBtn').disabled = true;
+        }
+
+        function toggleMedia(type) {
+            if (!localStream) return;
+            
+            const track = type === 'video' ? localStream.getVideoTracks()[0] : localStream.getAudioTracks()[0];
+            const button = document.getElementById(type === 'video' ? 'videoToggleBtn' : 'audioToggleBtn');
+            const icon = button.querySelector('i');
+            const youParticipantIcon = document.getElementById(`you-${type}-icon`);
+
+            if (track) {
+                const isEnabled = !track.enabled;
+                track.enabled = isEnabled;
+
+                if (isEnabled) {
+                    button.classList.remove('active');
+                    button.classList.add('inactive');
+                    icon.className = type === 'video' ? 'fas fa-video' : 'fas fa-microphone';
+                    youParticipantIcon.className = `fas fa-${type} status-icon ${type}`;
+                } else {
+                    button.classList.remove('inactive');
+                    button.classList.add('active');
+                    icon.className = type === 'video' ? 'fas fa-video-slash' : 'fas fa-microphone-slash';
+                    youParticipantIcon.className = `fas fa-${type}-slash status-icon ${type}-off`;
+                }
+            }
+        }
+        
+        function toggleSidebar(panel) {
+            const chatBox = document.getElementById('chatBox');
+            const participantsList = document.getElementById('participants-list');
+            
+            let targetPanel = panel === 'chat' ? chatBox : participantsList;
+            let otherPanel = panel === 'chat' ? participantsList : chatBox;
+
+            if (targetPanel.style.display === 'flex') {
+                targetPanel.style.display = 'none';
+            } else {
+                targetPanel.style.display = 'flex';
+                otherPanel.style.display = 'none';
+                if (panel === 'chat') {
+                    document.getElementById('chatInput').focus();
+                }
+            }
+        }
+    </script>
+</body>
+</html>

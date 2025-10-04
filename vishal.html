@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat History</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #1e1e1e; /* Dark theme background */
+            color: #e0e0e0;
+        }
+        h1 {
+            color: #00bcd4;
+            border-bottom: 2px solid #444;
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+        }
+        #history-container {
+            max-width: 800px;
+            margin: 0 auto;
+            background-color: #2a2a2a;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+        }
+        .message-log {
+            margin-bottom: 15px;
+            padding: 10px;
+            border-radius: 5px;
+            line-height: 1.5;
+            word-wrap: break-word;
+        }
+        .message-log.sent {
+            background-color: #004d40; /* Darker teal for sent */
+            text-align: right;
+            border-left: 5px solid #00bcd4;
+        }
+        .message-log.received {
+            background-color: #313131; /* Darker gray for received */
+            text-align: left;
+            border-right: 5px solid #ff9800;
+        }
+        .message-log .user {
+            font-weight: bold;
+            display: block;
+            margin-bottom: 5px;
+            font-size: 0.9em;
+        }
+        .message-log.sent .user {
+            color: #c8e6c9;
+        }
+        .message-log.received .user {
+            color: #ff9800;
+        }
+        .no-history {
+            color: #aaa;
+            text-align: center;
+            padding: 50px;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="history-container">
+        <h1>Last Call Chat History 📜</h1>
+        <div id="chat-logs">
+            </div>
+    </div>
+
+    <script>
+        const CHAT_STORAGE_KEY = 'videoCallChatHistory';
+
+        function displayChatHistory() {
+            const chatLogsContainer = document.getElementById('chat-logs');
+            const savedChat = localStorage.getItem(CHAT_STORAGE_KEY);
+            const messages = savedChat ? JSON.parse(savedChat) : [];
+
+            if (messages.length === 0) {
+                chatLogsContainer.innerHTML = '<p class="no-history">No chat history found from the last call.</p>';
+                return;
+            }
+
+            messages.forEach(msg => {
+                const messageElement = document.createElement('div');
+                messageElement.classList.add('message-log', msg.class);
+                messageElement.innerHTML = `
+                    <span class="user">${msg.user}:</span> ${msg.text}
+                `;
+                chatLogsContainer.appendChild(messageElement);
+            });
+        }
+
+        // Call the function when the page loads
+        document.addEventListener('DOMContentLoaded', displayChatHistory);
+    </script>
+</body>
+</html>

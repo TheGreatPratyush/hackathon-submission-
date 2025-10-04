@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DoubtSolve - Live Video Chat</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Custom configuration for dark theme and Inter font -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary-dark': '#0a0a0a', // Deep black
+                        'secondary-dark': '#1f2937', // Dark gray container
+                        'accent-indigo': {
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        },
+                        'danger-red': '#ef4444',
+                        'warn-yellow': '#facc15', 
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Ensures smooth scaling of interactive elements */
+        .cta-button {
+            transition: all 0.2s ease-in-out;
+        }
+        .cta-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 15px rgba(99, 102, 241, 0.4); 
+        }
+        /* Styling for the chat messages area to enable scrolling */
+        #messageDisplay {
+            height: 100%;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+        }
+    </style>
+</head>
+<body class="bg-primary-dark text-white font-sans min-h-screen p-4 flex items-center justify-center">
+
+    <!-- Main Live Session Container -->
+    <div class="w-full max-w-6xl h-[85vh] mx-auto bg-secondary-dark rounded-2xl shadow-2xl border border-gray-700/50 flex flex-col lg:flex-row overflow-hidden">
+
+        <!-- Video and Controls Panel (Takes 2/3 width on large screens) -->
+        <div id="videoPanel" class="flex flex-col p-4 lg:w-2/3 h-1/2 lg:h-full">
+            
+            <h2 class="text-xl font-bold text-accent-indigo-500 mb-4 text-center">Live Class Session</h2>
+            
+            <!-- Video Feed Area -->
+            <div class="relative w-full flex-grow bg-black rounded-lg overflow-hidden border border-accent-indigo-500/50 mb-4 flex items-center justify-center">
+                <video id="localVideo" autoplay muted class="w-full h-full object-cover hidden"></video>
+                <div id="videoPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center text-gray-500 text-lg bg-black/80 p-4">
+                    <p class="mb-4">Click "Join Class" to connect your camera and mic.</p>
+                    <button id="startCallBtn" class="cta-button px-6 py-3 text-lg font-semibold rounded-full bg-accent-indigo-600 hover:bg-accent-indigo-700 shadow-lg shadow-accent-indigo-600/40">
+                        Join Class
+                    </button>
+                </div>
+            </div>
+
+            <!-- Control Buttons and Status -->
+            <div class="flex flex-col sm:flex-row justify-center items-center space-y-3 sm:space-y-0 sm:space-x-4 mb-4">
+                <p id="callStatus" class="text-sm text-gray-400 font-medium sm:w-1/3 text-center sm:text-left">Ready to connect.</p>
+                <div class="flex space-x-4 sm:w-2/3 justify-center">
+                    
+                    <!-- NEW: Download Button -->
+                    <button id="downloadChatBtn" class="px-4 py-2 font-semibold rounded-full bg-warn-yellow hover:bg-yellow-600 text-gray-900 cta-button hidden">
+                        Download Chat
+                    </button>
+                    
+                    <button id="endCallBtn" class="px-4 py-2 font-semibold rounded-full bg-danger-red hover:bg-red-700 text-white cta-button hidden">
+                        End Session
+                    </button>
+                    <button id="muteBtn" class="px-4 py-2 font-semibold rounded-full bg-gray-600 hover:bg-gray-700 text-white cta-button hidden">
+                        Mute Mic
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Debug/Error Log Area -->
+            <div id="debugLog" class="p-2 text-xs bg-gray-900 rounded-lg h-16 overflow-y-auto border border-gray-700 text-gray-400">
+                <span class="text-warn-yellow">System Check:</span> Ready to initialize media devices.
+            </div>
+        </div>
+
+        <!-- Chat Panel (Takes 1/3 width on large screens) -->
+        <div id="chatPanel" class="flex flex-col p-4 lg:w-1/3 h-1/2 lg:h-full bg-gray-800/50 border-t lg:border-t-0 lg:border-l border-gray-700">
+            <h3 class="text-lg font-bold text-white mb-3 border-b border-gray-700 pb-2">Session Chat</h3>
+            
+            <!-- Messages Display Area -->
+            <div id="messageDisplay" class="flex-grow mb-3 space-y-2 text-sm p-2 rounded bg-gray-800">
+                <!-- System message on load -->
+                <div class="text-center text-gray-500 italic">
+                    Welcome to the live session chat!
+                </div>
+            </div>
+            
+            <!-- Message Input Area -->
+            <div class="flex space-x-2">
+                <input type="text" id="messageInput" placeholder="Type your doubt here..." 
+                       class="flex-grow p-3 rounded-xl bg-gray-900 text-white border border-gray-700 focus:ring-accent-indigo-500 focus:border-accent-indigo-500 outline-none"
+                       onkeypress="if(event.key === 'Enter') document.getElementById('sendButton').click()">
+                
+                <button id="sendButton" class="cta-button px-4 py-3 rounded-xl bg-accent-indigo-600 hover:bg-accent-indigo-700 text-white shadow-md">
+                    <!-- Send Icon (SVG) -->
+                    <svg class="w-5 h-5 transform rotate-45" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <script type="module">
+        // --- Firebase Imports ---
+        // Added getDocs for the new download feature
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, query, orderBy, addDoc, onSnapshot, serverTimestamp, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- Firebase Configuration ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        
+        let db;
+        let auth;
+        let userId = null;
+        let authReady = false;
+        let unsubscribeChat = null; // Listener cleanup function
+        
+        // Define the public collection path for shared chat history
+        const CHAT_COLLECTION_PATH = `/artifacts/${appId}/public/data/class_chats`;
+
+
+        // --- Firebase Initialization and Auth ---
+        if (firebaseConfig) {
+            try {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                updateDebugLog('Firebase Initialized.', false);
+
+                // Handle Authentication
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        authReady = true;
+                        updateDebugLog(`User authenticated: ${userId.substring(0, 8)}...`, false);
+                    } else {
+                        // Sign in anonymously if no token is provided, or with custom token
+                        if (initialAuthToken) {
+                            signInWithCustomToken(auth, initialAuthToken)
+                                .then(() => updateDebugLog('Signed in with custom token.', false))
+                                .catch(error => updateDebugLog(`Custom token sign-in failed: ${error.message}`, true));
+                        } else {
+                            signInAnonymously(auth)
+                                .then(() => updateDebugLog('Signed in anonymously.', false))
+                                .catch(error => updateDebugLog(`Anonymous sign-in failed: ${error.message}`, true));
+                        }
+                    }
+                });
+
+            } catch (error) {
+                updateDebugLog(`Firebase Init Error: ${error.message}`, true);
+            }
+        } else {
+            updateDebugLog('Firebase configuration not found. Chat persistence is disabled.', true);
+        }
+
+        // --- Video Call Elements ---
+        const startCallBtn = document.getElementById('startCallBtn');
+        const endCallBtn = document.getElementById('endCallBtn');
+        const muteBtn = document.getElementById('muteBtn');
+        const localVideo = document.getElementById('localVideo');
+        const videoPlaceholder = document.getElementById('videoPlaceholder');
+        const callStatus = document.getElementById('callStatus');
+        
+        // --- Chat Elements ---
+        const messageDisplay = document.getElementById('messageDisplay');
+        const messageInput = document.getElementById('messageInput');
+        const sendButton = document.getElementById('sendButton');
+        
+        // --- Download Element ---
+        const downloadChatBtn = document.getElementById('downloadChatBtn'); // New element reference
+        
+        // --- Debug Element ---
+        const debugLog = document.getElementById('debugLog');
+
+        let localStream = null;
+        let isMuted = false;
+        
+        // Use a static name for chat display, which is associated with the dynamic userId
+        const currentUserName = "Student User"; 
+        
+        // --- Utility Function for Debugging ---
+        function updateDebugLog(message, isError = false) {
+            const time = new Date().toLocaleTimeString();
+            const colorClass = isError ? 'text-danger-red' : 'text-gray-300';
+            const prefix = isError ? '<span class="text-danger-red font-bold">ERROR:</span> ' : '';
+            debugLog.innerHTML += `<div class="${colorClass}">[${time}] ${prefix}${message}</div>`;
+            debugLog.scrollTop = debugLog.scrollHeight;
+        }
+
+        /**
+         * Appends a new message to the chat display using the data retrieved from Firestore.
+         */
+        function appendMessage(sender, text, type, timeStr = '') {
+            const messageDiv = document.createElement('div');
+            const timeSpan = timeStr ? `<span class="text-gray-400 text-[10px] ml-2">${timeStr}</span>` : '';
+            
+            if (type === 'self') {
+                messageDiv.className = 'flex justify-end';
+                messageDiv.innerHTML = `
+                    <div class="bg-accent-indigo-600 p-2 rounded-t-xl rounded-bl-xl max-w-[80%] break-words shadow-md">
+                        <p class="font-bold text-xs mb-0.5 flex justify-between items-center">
+                            You
+                            ${timeSpan}
+                        </p>
+                        <p>${text}</p>
+                    </div>
+                `;
+            } else if (type === 'other') {
+                messageDiv.className = 'flex justify-start';
+                messageDiv.innerHTML = `
+                    <div class="bg-gray-700 p-2 rounded-t-xl rounded-br-xl max-w-[80%] break-words shadow-md">
+                        <p class="font-bold text-xs text-accent-indigo-300 mb-0.5 flex justify-between items-center">
+                            ${sender}
+                            ${timeSpan}
+                        </p>
+                        <p>${text}</p>
+                    </div>
+                `;
+            } else if (type === 'system') {
+                messageDiv.className = 'text-center text-gray-500 italic py-2';
+                messageDiv.innerHTML = `<p class="text-xs">${text}</p>`;
+            }
+            
+            messageDisplay.appendChild(messageDiv);
+        }
+
+        // --- Firestore Chat Listener ---
+        function listenToChat() {
+            if (!db || !authReady) {
+                updateDebugLog('Cannot start chat listener: DB or Auth not ready.', true);
+                return;
+            }
+
+            if (unsubscribeChat) {
+                unsubscribeChat(); // Stop previous listener if active
+                unsubscribeChat = null;
+            }
+            
+            // Query the public collection, ordered by timestamp
+            const chatQuery = query(collection(db, CHAT_COLLECTION_PATH), orderBy('timestamp', 'asc'));
+            
+            unsubscribeChat = onSnapshot(chatQuery, (snapshot) => {
+                // Clear the display before rendering all messages from the snapshot
+                messageDisplay.innerHTML = ''; 
+
+                // Add a system message at the top
+                appendMessage("System", "Chat history loaded successfully.", 'system');
+                
+                snapshot.docs.forEach(doc => {
+                    const data = doc.data();
+                    // Determine if the message is from the current user
+                    const type = data.senderId === userId ? 'self' : 'other';
+                    const sender = data.senderId === userId ? "You" : (data.senderName || 'Anonymous');
+                    
+                    let timeStr = '';
+                    // Convert Firestore Timestamp to formatted time string
+                    if (data.timestamp && data.timestamp.toDate) {
+                        const date = data.timestamp.toDate();
+                        timeStr = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                    }
+
+                    appendMessage(sender, data.text, type, timeStr);
+                });
+                
+                // Scroll to the bottom of the chat display
+                messageDisplay.scrollTop = messageDisplay.scrollHeight;
+            }, (error) => {
+                updateDebugLog(`Chat listener error: ${error.message}`, true);
+            });
+            
+            updateDebugLog('Real-time chat listener started.', false);
+        }
+        
+        // --- Video Call Logic ---
+        startCallBtn.addEventListener('click', startVideoCall);
+        endCallBtn.addEventListener('click', endVideoCall);
+        muteBtn.addEventListener('click', toggleMute);
+        downloadChatBtn.addEventListener('click', downloadChatHistory); // New listener for the download button
+
+        function startVideoCall() {
+            updateDebugLog('Button clicked. Attempting to request media access...');
+            callStatus.textContent = 'Requesting camera and microphone...';
+            
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+                    .then(function(stream) {
+                        updateDebugLog('SUCCESS: Media stream acquired.', false);
+                        localStream = stream;
+                        // UI Updates
+                        localVideo.srcObject = stream;
+                        localVideo.classList.remove('hidden');
+                        videoPlaceholder.classList.add('hidden');
+                        endCallBtn.classList.remove('hidden');
+                        muteBtn.classList.remove('hidden');
+                        downloadChatBtn.classList.remove('hidden'); // Show download button
+
+                        callStatus.textContent = 'Live Session Active.';
+                        
+                        // Start the real-time chat listener
+                        listenToChat();
+
+                    })
+                    .catch(function(err) {
+                        // This is where most security/permission errors land
+                        const errorMessage = err.name === 'NotAllowedError' ? 'Permission Denied by User or Browser Security Policy (Need HTTPS/Permissions).' : `Media Error: ${err.name}`;
+                        updateDebugLog(errorMessage, true);
+                        console.error("Error accessing media devices: ", err);
+                        
+                        callStatus.textContent = 'Error: Camera/Mic Access Denied.';
+                        videoPlaceholder.innerHTML = `<p class="text-danger-red">${errorMessage}</p>`;
+                    });
+            } else {
+                const notSupportedMessage = 'Browser does not support the video call feature.';
+                updateDebugLog(`FATAL: ${notSupportedMessage}`, true);
+                callStatus.textContent = notSupportedMessage;
+            }
+        }
+
+        function endVideoCall() {
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+                localStream = null;
+            }
+            
+            // Stop chat listener and clear display
+            if (unsubscribeChat) {
+                unsubscribeChat();
+                unsubscribeChat = null;
+                messageDisplay.innerHTML = ''; 
+                updateDebugLog('Chat listener stopped.', false);
+            }
+
+            // UI Resets
+            localVideo.srcObject = null;
+            localVideo.classList.add('hidden');
+            videoPlaceholder.classList.remove('hidden');
+            endCallBtn.classList.add('hidden');
+            muteBtn.classList.add('hidden');
+            downloadChatBtn.classList.add('hidden'); // Hide download button
+            muteBtn.textContent = 'Mute Mic';
+            callStatus.textContent = 'Session ended. Ready to connect.';
+            isMuted = false;
+            
+            // Restore initial system message
+            appendMessage("System", "Welcome to the live session chat!", 'system');
+            updateDebugLog('Session ended.', false);
+        }
+        
+        function toggleMute() {
+            if (localStream) {
+                const audioTrack = localStream.getAudioTracks()[0];
+                if (audioTrack) {
+                    isMuted = !isMuted;
+                    audioTrack.enabled = !isMuted;
+                    muteBtn.textContent = isMuted ? 'Unmute Mic' : 'Mute Mic';
+                }
+            }
+        }
+        
+        /**
+         * Fetches the entire chat history from Firestore and triggers a browser download.
+         */
+        async function downloadChatHistory() {
+            if (!db || !authReady) {
+                updateDebugLog('Cannot download: DB or Auth not ready.', true);
+                return;
+            }
+
+            updateDebugLog('Fetching all chat documents for download...', false);
+            
+            try {
+                // 1. Query all documents using getDocs (one-time read)
+                const chatQuery = query(collection(db, CHAT_COLLECTION_PATH), orderBy('timestamp', 'asc'));
+                const querySnapshot = await getDocs(chatQuery);
+                
+                let chatText = "--- DoubtSolve Live Chat History ---\n\n";
+                
+                // 2. Format the data into a readable text string
+                querySnapshot.forEach(doc => {
+                    const data = doc.data();
+                    const sender = data.senderName || 'Anonymous';
+                    
+                    let timeStr = 'N/A';
+                    if (data.timestamp && data.timestamp.toDate) {
+                        // Use toLocaleString for a human-readable date and time
+                        timeStr = data.timestamp.toDate().toLocaleString();
+                    }
+                    
+                    chatText += `[${timeStr}] ${sender}: ${data.text}\n`;
+                });
+
+                // 3. Create a downloadable file (Blob)
+                const blob = new Blob([chatText], { type: 'text/plain' });
+                const url = URL.createObjectURL(blob);
+
+                // 4. Create a temporary anchor element to trigger the download
+                const a = document.createElement('a');
+                a.href = url;
+                const timestamp = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+                a.download = `chat_history_${timestamp}.txt`;
+                
+                // 5. Simulate click
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                
+                // 6. Cleanup
+                URL.revokeObjectURL(url);
+                
+                updateDebugLog('Chat history download successfully initiated.', false);
+                
+            } catch (error) {
+                updateDebugLog(`Failed to download chat: ${error.message}`, true);
+                console.error("Download Error:", error);
+            }
+        }
+
+        // --- Chat Logic: Now sends data to Firestore ---
+        sendButton.addEventListener('click', sendMessage);
+
+        function sendMessage() {
+            const text = messageInput.value.trim();
+            if (text === "") return;
+            
+            if (!db || !authReady) {
+                updateDebugLog('Chat service is offline (DB not ready or not authenticated).', true);
+                appendMessage("System", "Chat is offline. Message cannot be saved.", 'system');
+                return;
+            }
+
+            // Send to Firestore
+            addDoc(collection(db, CHAT_COLLECTION_PATH), {
+                senderId: userId,
+                senderName: currentUserName,
+                text: text,
+                timestamp: serverTimestamp() // Use Firestore server timestamp
+            }).then(() => {
+                // Clear input only upon successful send
+                messageInput.value = '';
+                updateDebugLog('Message sent to Firestore.', false);
+            }).catch((error) => {
+                updateDebugLog(`Failed to send message: ${error.message}`, true);
+                // Show a temporary error message
+                appendMessage("System", `Failed to send: ${error.message}`, 'system');
+            });
+        }
+
+        // Allow sending message on Enter key press in the input field
+        messageInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+
+    </script>
+</body>
+</html>

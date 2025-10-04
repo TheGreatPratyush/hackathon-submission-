@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat History Viewer</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        // Use the same dark theme configuration for consistency
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary-dark': '#0a0a0a', 
+                        'secondary-dark': '#1f2937', 
+                        'accent-indigo': {
+                            500: '#6366f1',
+                        },
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Styling for the messages area to enable scrolling */
+        #chatLog {
+            height: 75vh;
+            overflow-y: auto;
+            padding: 1rem;
+            /* Use a consistent background */
+            background-color: #111827; 
+        }
+        .chat-container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+    </style>
+</head>
+<body class="bg-primary-dark text-white font-sans min-h-screen p-6">
+    
+    <div class="chat-container bg-secondary-dark rounded-xl shadow-2xl border border-gray-700/50">
+        
+        <h1 class="text-2xl font-bold text-accent-indigo-500 p-6 border-b border-gray-700">
+            Live Class Chat History (Teacher View)
+        </h1>
+        
+        <!-- Status and Debug Area -->
+        <div id="status" class="p-4 text-sm text-gray-400 bg-gray-800 border-b border-gray-700">
+            Connecting to database...
+        </div>
+
+        <!-- Chat Display Area -->
+        <div id="chatLog" class="flex flex-col space-y-3">
+            <!-- Messages will be dynamically inserted here -->
+            <p class="text-center text-gray-500" id="loadingMessage">Loading chat history...</p>
+        </div>
+        
+    </div>
+
+    <script type="module">
+        // --- Firebase Imports ---
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, query, orderBy, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- Firebase Configuration ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        
+        const CHAT_COLLECTION_PATH = `/artifacts/${appId}/public/data/class_chats`;
+
+        let db;
+        let auth;
+        let userId = null;
+        let authReady = false;
+
+        const chatLogElement = document.getElementById('chatLog');
+        const statusElement = document.getElementById('status');
+        const loadingMessageElement = document.getElementById('loadingMessage');
+
+        // --- Utility Function to Update Status ---
+        function updateStatus(message, isError = false) {
+            statusElement.textContent = message;
+            statusElement.className = `p-4 text-sm border-b border-gray-700 ${isError ? 'text-danger-red bg-red-900/20' : 'text-gray-400 bg-gray-800'}`;
+        }
+
+        // --- Firebase Initialization and Auth ---
+        if (firebaseConfig) {
+            try {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                updateStatus('Database connected. Authenticating...');
+
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        authReady = true;
+                        updateStatus(`Authenticated as: ${userId}. Fetching chat history...`);
+                        listenToChat();
+                    } else {
+                        // Sign in anonymously (or with custom token if available)
+                        if (initialAuthToken) {
+                            signInWithCustomToken(auth, initialAuthToken)
+                                .then(() => updateStatus('Signed in with custom token. Fetching chat history...'))
+                                .catch(error => updateStatus(`Auth Error: Custom token failed. ${error.message}`, true));
+                        } else {
+                            signInAnonymously(auth)
+                                .then(() => updateStatus('Signed in anonymously. Fetching chat history...'))
+                                .catch(error => updateStatus(`Auth Error: Anonymous sign-in failed. ${error.message}`, true));
+                        }
+                    }
+                });
+
+            } catch (error) {
+                updateStatus(`FATAL ERROR: Firebase Init Failed. ${error.message}`, true);
+                console.error("Firebase Init Error:", error);
+            }
+        } else {
+            updateStatus('ERROR: Firebase configuration not found. Cannot load data.', true);
+        }
+
+        /**
+         * Renders a single message element in the chat log.
+         * @param {Object} data - Message data from Firestore.
+         */
+        function renderMessage(data) {
+            const messageDiv = document.createElement('div');
+            
+            // Format time
+            let timeStr = '';
+            if (data.timestamp && data.timestamp.toDate) {
+                const date = data.timestamp.toDate();
+                timeStr = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            }
+
+            // Style for different senders (Teacher/Other/Student)
+            const isSelf = data.senderId === userId;
+            const senderName = data.senderName || 'Anonymous User';
+            
+            let bubbleClass = 'bg-gray-700'; // Default for other users
+            let senderColorClass = 'text-accent-indigo-300';
+            let alignment = 'flex justify-start';
+
+            if (isSelf) {
+                // If the viewer is also a "Student User" (which is the case here for simplicity)
+                bubbleClass = 'bg-accent-indigo-600';
+                senderColorClass = 'text-white';
+                alignment = 'flex justify-end';
+            }
+
+            messageDiv.className = alignment;
+            messageDiv.innerHTML = `
+                <div class="p-3 rounded-xl max-w-lg break-words shadow-lg ${bubbleClass}">
+                    <div class="flex justify-between items-center mb-1">
+                        <p class="font-semibold text-xs ${senderColorClass}">${senderName}</p>
+                        <span class="text-gray-400 text-[10px] ml-4">${timeStr}</span>
+                    </div>
+                    <p class="text-white">${data.text}</p>
+                </div>
+            `;
+            
+            chatLogElement.appendChild(messageDiv);
+        }
+
+
+        // --- Firestore Chat Listener (Read Only) ---
+        function listenToChat() {
+            if (!db || !authReady) return;
+
+            // Query the public collection, ordered by timestamp
+            const chatQuery = query(collection(db, CHAT_COLLECTION_PATH), orderBy('timestamp', 'asc'));
+            
+            onSnapshot(chatQuery, (snapshot) => {
+                // Remove loading message
+                if(loadingMessageElement) loadingMessageElement.remove();
+                
+                // Clear the display before rendering all messages from the snapshot
+                chatLogElement.innerHTML = ''; 
+
+                let messageCount = 0;
+                snapshot.docs.forEach(doc => {
+                    const data = doc.data();
+                    renderMessage(data);
+                    messageCount++;
+                });
+
+                // Update status and scroll to bottom
+                updateStatus(`Successfully loaded ${messageCount} messages. Data updates in real-time.`);
+                chatLogElement.scrollTop = chatLogElement.scrollHeight;
+
+            }, (error) => {
+                updateStatus(`ERROR: Failed to read chat data. ${error.message}`, true);
+                console.error("Chat Listener Error:", error);
+            });
+        }
+    </script>
+</body>
+</html>

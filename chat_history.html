@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat History</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #1e1e1e;
+            color: #e0e0e0;
+        }
+        h1 {
+            color: #ff9800; /* Orange accent */
+            border-bottom: 2px solid #444;
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+        }
+        #history-container {
+            max-width: 800px;
+            margin: 0 auto;
+            background-color: #2a2a2a;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+        }
+        .message-log {
+            margin-bottom: 15px;
+            padding: 10px;
+            border-radius: 5px;
+            line-height: 1.5;
+            word-wrap: break-word;
+            clear: both;
+            max-width: 90%;
+            transition: background-color 0.3s ease; /* For smooth color change */
+        }
+        
+        /* Message Styling for History */
+        .message-log.sent {
+            background-color: #004d40; 
+            text-align: right;
+            border-left: 5px solid #00bcd4;
+            float: right;
+        }
+        .message-log.received {
+            background-color: #313131; 
+            text-align: left;
+            border-right: 5px solid #ff9800;
+            float: left;
+        }
+
+        /* Style for the Gemini Reframed Message in History */
+        .message-log.filtered { 
+            background-color: #3f51b5; /* Blue for Gemini (Filtered) */
+            color: white;
+            text-align: left;
+            border-right: 5px solid #ffeb3b; 
+            float: left;
+            margin-top: -5px;
+            margin-bottom: 20px;
+            font-size: 0.95em;
+            cursor: pointer; /* Indicate it's clickable */
+        }
+        
+        /* New Style for Resolved Queries */
+        .message-log.resolved {
+            background-color: #388e3c !important; /* Green for resolved */
+            border-right: 5px solid #c8e6c9 !important;
+            cursor: default;
+        }
+
+        .message-log.filtered .user {
+            color: #ffeb3b !important;
+        }
+
+        .message-log .user {
+            font-weight: bold;
+            display: block;
+            margin-bottom: 5px;
+            font-size: 0.9em;
+        }
+        .no-history {
+            color: #aaa;
+            text-align: center;
+            padding: 50px;
+            font-style: italic;
+        }
+        
+        /* New Styles for Input Area */
+        .resolve-input-area {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .resolve-input-area textarea {
+            width: 95%;
+            min-height: 60px;
+            padding: 8px;
+            border: 1px solid #ffeb3b;
+            border-radius: 4px;
+            background-color: #2a2a2a;
+            color: #e0e0e0;
+            resize: vertical;
+        }
+        .resolve-button {
+            padding: 8px 15px;
+            background-color: #ff9800;
+            color: black;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            align-self: flex-start;
+            transition: background-color 0.2s;
+        }
+        .resolve-button:hover {
+            background-color: #e65100;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="history-container">
+        <h1>Last Call Chat History 📜</h1>
+        <div id="chat-logs">
+            </div>
+    </div>
+
+    <script>
+        const CHAT_STORAGE_KEY = 'videoCallChatHistory';
+
+        function displayChatHistory() {
+            const chatLogsContainer = document.getElementById('chat-logs');
+            const savedChat = localStorage.getItem(CHAT_STORAGE_KEY);
+            const messages = savedChat ? JSON.parse(savedChat) : [];
+            let filteredMessageCount = 0;
+
+            if (messages.length === 0 || (messages.length === 1 && messages[0].user === 'System')) {
+                chatLogsContainer.innerHTML = '<p class="no-history">No complete chat history found from the last call.</p>';
+                return;
+            }
+
+            messages.forEach((msg, index) => {
+                const messageElement = document.createElement('div');
+                // Create a unique ID for each message
+                const messageId = `msg-${index}`;
+                messageElement.id = messageId; 
+                messageElement.classList.add('message-log', msg.class);
+                
+                // Add the 'resolved' class if it was previously resolved (for persistence if you implement it)
+                // For this example, we'll just focus on initial rendering and interaction
+                if (msg.class === 'filtered') {
+                    filteredMessageCount++;
+                    messageElement.setAttribute('data-original-text', msg.text); // Store original text
+                }
+                
+                messageElement.innerHTML = `
+                    <span class="user">${msg.user}:</span> <span class="message-text">${msg.text}</span>
+                `;
+                chatLogsContainer.appendChild(messageElement);
+            });
+            
+            // Now that all messages are displayed, attach the listeners
+            if (filteredMessageCount > 0) {
+                attachFilteredMessageListeners();
+            }
+        }
+        
+        /**
+         * Attaches a click listener to all 'filtered' messages.
+         */
+        function attachFilteredMessageListeners() {
+            document.querySelectorAll('.message-log.filtered').forEach(messageElement => {
+                // Prevent attaching the listener if it's already in the input state
+                if (!messageElement.querySelector('.resolve-input-area')) {
+                    messageElement.addEventListener('click', function handler() {
+                        // Prevent re-opening if it's already resolved
+                        if (messageElement.classList.contains('resolved')) {
+                            return;
+                        }
+                        
+                        // Remove the click listener to prevent multiple triggers
+                        messageElement.removeEventListener('click', handler); 
+                        
+                        // Call the function to switch to input mode
+                        switchToInputMode(messageElement);
+                    });
+                }
+            });
+        }
+        
+        /**
+         * Converts the clicked message into a text input and button.
+         * @param {HTMLElement} messageElement - The div element of the message.
+         */
+        function switchToInputMode(messageElement) {
+            const originalText = messageElement.getAttribute('data-original-text');
+            const userId = messageElement.querySelector('.user').textContent;
+            
+            // Clear existing content and create the input area
+            messageElement.innerHTML = `
+                <span class="user">${userId}</span>
+                <p><strong>Refined Query:</strong> ${originalText}</p>
+                <div class="resolve-input-area">
+                    <textarea id="answer-input-${messageElement.id}" placeholder="Type your answer or resolution notes here..."></textarea>
+                    <button class="resolve-button" data-message-id="${messageElement.id}">Resolve Doubt</button>
+                </div>
+            `;
+            
+            // Attach listener for the new resolve button
+            document.querySelector(`.resolve-button[data-message-id="${messageElement.id}"]`).addEventListener('click', () => {
+                resolveDoubt(messageElement.id);
+            });
+        }
+        
+        /**
+         * Finalizes the doubt resolution.
+         * @param {string} messageId - The ID of the message element.
+         */
+        function resolveDoubt(messageId) {
+            const messageElement = document.getElementById(messageId);
+            const answerInput = document.getElementById(`answer-input-${messageId}`);
+            const resolutionText = answerInput.value.trim();
+            const originalText = messageElement.getAttribute('data-original-text');
+            const userId = messageElement.querySelector('.user').textContent;
+
+            // 1. Change color to green
+            messageElement.classList.add('resolved');
+            
+            // 2. Change content back to static text, including the resolution
+            messageElement.innerHTML = `
+                <span class="user">${userId}</span> 
+                <span class="message-text">
+                    <p><strong>Refined Query (Resolved):</strong> ${originalText}</p>
+                    <p style="margin-top: 5px; color: #a5d6a7;">
+                        **Resolution Notes:** ${resolutionText || 'No specific notes recorded.'}
+                    </p>
+                </span>
+            `;
+            
+            // 3. Show pop-up
+            alert("Doubt resolved! ✅");
+        }
+
+        document.addEventListener('DOMContentLoaded', displayChatHistory);
+    </script>
+</body>
+</html>
